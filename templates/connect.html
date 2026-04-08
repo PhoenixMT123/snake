@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Connect – {{ vm.name }}</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0d0d0d;
+      color: #e2e8f0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 20px;
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+      flex-shrink: 0;
+    }
+
+    .back-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #8b949e;
+      text-decoration: none;
+      font-size: 14px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: background .15s, color .15s;
+    }
+    .back-btn:hover { background: #21262d; color: #e2e8f0; }
+
+    .vm-title { font-size: 15px; font-weight: 600; }
+    .vm-sub   { font-size: 12px; color: #8b949e; }
+
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #3fb950; flex-shrink: 0;
+      box-shadow: 0 0 6px #3fb950;
+    }
+    .status-dot.offline { background: #f85149; box-shadow: 0 0 6px #f85149; }
+
+    .spacer { flex: 1; }
+
+    .info-pill {
+      font-size: 12px;
+      background: #21262d;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 3px 10px;
+      color: #8b949e;
+    }
+
+    /* VNC container */
+    #vnc-container {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: #000;
+    }
+
+    #vnc-container canvas { display: block; }
+
+    .center-msg {
+      text-align: center;
+      padding: 40px;
+    }
+    .center-msg h2 { margin-bottom: 12px; color: #f85149; }
+    .center-msg p  { color: #8b949e; font-size: 14px; margin-bottom: 20px; }
+    .center-msg a  {
+      display: inline-block;
+      padding: 10px 20px;
+      background: #1f6feb;
+      color: #fff;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 14px;
+    }
+    .center-msg a:hover { background: #388bfd; }
+
+    .connecting-spinner {
+      width: 40px; height: 40px;
+      border: 3px solid #30363d;
+      border-top-color: #1f6feb;
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+      margin: 0 auto 16px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <a class="back-btn" href="/">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <path d="M19 12H5M12 5l-7 7 7 7"/>
+      </svg>
+      Back
+    </a>
+    <div class="status-dot {% if not ws_port %}offline{% endif %}" id="statusDot"></div>
+    <div>
+      <div class="vm-title">{{ vm.name }}</div>
+      <div class="vm-sub">{{ vm.os_label }} &bull; {{ vm.ram_mb }} MB RAM &bull; {{ vm.cpus }} CPUs</div>
+    </div>
+    <div class="spacer"></div>
+    {% if ws_port %}
+    <span class="info-pill">VNC&nbsp;port&nbsp;{{ vm.get('vnc_port', '?') }}</span>
+    <span class="info-pill">WS&nbsp;:{{ ws_port }}</span>
+    {% endif %}
+  </div>
+
+  <div id="vnc-container">
+    {% if error %}
+      <div class="center-msg">
+        <h2>{{ error }}</h2>
+        <p>Start the VM from the dashboard, then return here to connect.</p>
+        <a href="/">Go to Dashboard</a>
+      </div>
+
+    {% elif not novnc_ok %}
+      <div class="center-msg">
+        <h2>noVNC not available</h2>
+        <p>noVNC could not be downloaded. Start the server with internet access, or see the README.</p>
+        <a href="/">Go to Dashboard</a>
+      </div>
+
+    {% else %}
+      <!-- Connecting overlay shown until RFB connects -->
+      <div id="connectingOverlay" style="position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;inset:0;background:#000;z-index:10;">
+        <div class="connecting-spinner"></div>
+        <p style="color:#8b949e;font-size:14px;">Connecting to {{ vm.name }}…</p>
+      </div>
+    {% endif %}
+  </div>
+
+  {% if ws_port and novnc_ok %}
+  <script type="module">
+    import RFB from '/static/novnc/core/rfb.js';
+
+    const container = document.getElementById('vnc-container');
+    const overlay   = document.getElementById('connectingOverlay');
+    const dot       = document.getElementById('statusDot');
+
+    const host = window.location.hostname;
+    const port = {{ ws_port }};
+    const url  = `ws://${host}:${port}`;
+
+    let rfb;
+    try {
+      rfb = new RFB(container, url, { credentials: {} });
+    } catch (err) {
+      overlay.innerHTML = `<div class="center-msg"><h2>Failed to create RFB</h2><p>${err}</p><a href="/">Back</a></div>`;
+      throw err;
+    }
+
+    rfb.scaleViewport = true;
+    rfb.resizeSession = true;
+
+    rfb.addEventListener('connect', () => {
+      overlay.style.display = 'none';
+      dot.classList.remove('offline');
+    });
+
+    rfb.addEventListener('disconnect', (e) => {
+      dot.classList.add('offline');
+      overlay.style.display = 'flex';
+      overlay.innerHTML = `<div class="center-msg">
+        <h2 style="color:#f85149">Disconnected</h2>
+        <p>${e.detail.clean ? 'Session ended cleanly.' : 'Connection lost.'}</p>
+        <a href="/">Go to Dashboard</a>
+      </div>`;
+    });
+
+    rfb.addEventListener('credentialsrequired', () => {
+      const pw = prompt('VNC password:');
+      if (pw !== null) rfb.sendCredentials({ password: pw });
+    });
+  </script>
+  {% endif %}
+
+</body>
+</html>

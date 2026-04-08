@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VM Manager</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
+        </svg>
+        VM Manager
+      </div>
+      <button class="btn btn-primary" id="openCreateModal">+ New VM</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="vmGrid" class="vm-grid">
+      <div class="loading-msg">Loading virtual machines…</div>
+    </div>
+  </main>
+
+  <!-- ── Create VM Modal ── -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Create Virtual Machine</h2>
+        <button class="close-btn" id="closeModal">&times;</button>
+      </div>
+
+      <form id="createForm">
+        <div class="form-row">
+          <label>VM Name *
+            <input type="text" id="vmName" placeholder="my-vm" required pattern="[a-zA-Z0-9_\-]+" title="Letters, numbers, dashes and underscores only">
+          </label>
+        </div>
+
+        <div class="form-row">
+          <label>Operating System *</label>
+          <div class="os-cards" id="osCards">
+            {% for key, info in os_defaults.items() %}
+            <div class="os-card" data-os="{{ key }}">
+              <div class="os-icon">
+                {% if key == 'windows' %}🪟{% elif key == 'linuxmint' %}🌿{% else %}🔷{% endif %}
+              </div>
+              <div class="os-name">{{ info.label }}</div>
+              <div class="os-specs">{{ info.ram_mb // 1024 }}GB RAM · {{ info.disk_gb }}GB disk</div>
+            </div>
+            {% endfor %}
+          </div>
+          <input type="hidden" id="selectedOs" required>
+        </div>
+
+        <div class="form-row">
+          <label>Installation ISO (optional)
+            <input type="text" id="isoPath" placeholder="/path/to/os.iso">
+          </label>
+          <p class="hint">Leave blank to add later. You can boot from ISO when starting the VM.</p>
+        </div>
+
+        <details class="advanced">
+          <summary>Advanced options</summary>
+          <div class="adv-grid">
+            <label>RAM (MB)
+              <input type="number" id="ramMb" min="512" max="65536" step="512" placeholder="OS default">
+            </label>
+            <label>CPUs
+              <input type="number" id="cpus" min="1" max="32" placeholder="OS default">
+            </label>
+            <label>Disk (GB)
+              <input type="number" id="diskGb" min="5" max="2000" placeholder="OS default">
+            </label>
+          </div>
+        </details>
+
+        <div id="createError" class="error-msg" style="display:none"></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="cancelCreate">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="createBtn">Create VM</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ── Start with ISO Modal ── -->
+  <div class="modal-overlay" id="isoModalOverlay">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2>Start VM</h2>
+        <button class="close-btn" id="closeIsoModal">&times;</button>
+      </div>
+      <div class="form-row">
+        <label>Override ISO (optional)
+          <input type="text" id="startIsoPath" placeholder="/path/to/rescue.iso">
+        </label>
+        <p class="hint">Leave blank to boot from disk.</p>
+      </div>
+      <div id="startError" class="error-msg" style="display:none"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="cancelStart">Cancel</button>
+        <button type="button" class="btn btn-success" id="confirmStart">Start</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
